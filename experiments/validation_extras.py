@@ -19,6 +19,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from factchecking_main import read_passages, read_fact_examples
 from factcheck import WordRecallThresholdFactChecker
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cross_validate  # noqa: E402  (shared threshold-selection rule)
+
 LABELS_PATH = "data/dev_labeled_ChatGPT.jsonl"
 PASSAGES_PATH = "data/passages_bm25_ChatGPT_humfacts.jsonl"
 CACHE_PATH = "experiments/part2_probs_cache.json"
@@ -43,11 +46,9 @@ def mcnemar_exact(only_a, only_b):
 
 
 def best_threshold(scored):
-    def acc(t):
-        return sum(("S" if s >= t else "NS") == g for s, g in scored) / len(scored)
-    peak = max(acc(t) for t in THRESHOLDS)
-    plateau = [t for t in THRESHOLDS if abs(acc(t) - peak) < 1e-9]
-    return (plateau[0] + plateau[-1]) / 2
+    # Same rule as cross_validate.py: middle of the longest tied run, snapped
+    # to the grid threshold that predicts exactly like that middle.
+    return cross_validate.best_threshold(scored)[0]
 
 
 def leave_one_group_out(scores, golds, groups):
