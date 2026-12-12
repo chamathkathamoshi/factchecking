@@ -32,16 +32,6 @@ def evaluate(scores_and_golds, threshold):
     return (tp + tn) / total, tp, fp, tn, fn
 
 
-def best_plateau(scored, thresholds):
-    # Many thresholds tie for the best accuracy because the scores are coarse.
-    # Return the middle of that run (the lower middle when it has an even
-    # length), not its left edge, so the chosen threshold has room either side.
-    accs = [evaluate(scored, t)[0] for t in thresholds]
-    peak = max(accs)
-    plateau = [t for t, a in zip(thresholds, accs) if abs(a - peak) < 1e-9]
-    return plateau[(len(plateau) - 1) // 2], plateau
-
-
 def f1_for_supported(tp, fp, fn):
     if tp == 0:
         return 0.0
@@ -80,8 +70,10 @@ def main():
                     stem=(norm == "stem"), lemmatize=(norm == "lemma"))
                 scored = [(checker.best_score(fact, passages), gold)
                           for fact, gold, passages in examples]
-                thr, _ = best_plateau(scored, thresholds)
-                acc, tp, fp, tn, fn = evaluate(scored, thr)
+                best = max(
+                    ((evaluate(scored, t), t) for t in thresholds),
+                    key=lambda r: r[0][0])
+                (acc, tp, fp, tn, fn), thr = best
                 f1 = f1_for_supported(tp, fp, fn)
                 results.append((acc, metric, remove_stopwords, norm, thr, f1))
                 print("%-18s %-10s %-10s | %-9.2f %-8.4f %.4f" % (
@@ -113,22 +105,14 @@ def main():
             t, acc, tp, fp, tn, fn, "#" * int(acc * 40)))
 
     print("\n=== Experiment 3: fine sweep around the peak ===")
-    chosen, plateau = best_plateau(scored, thresholds)
-    centre = round(chosen * 100)
-    # Integer steps, not t += 0.01: repeated float addition drifts, so a row
-    # printed as 0.600 would really test 0.6000000000000001.
-    for i in range(max(0, centre - 10), min(100, centre + 10) + 1):
-        t = i / 100
+    coarse_best = max(thresholds, key=lambda t: evaluate(scored, t)[0])
+    lo, hi = max(0.0, coarse_best - 0.10), min(1.0, coarse_best + 0.10)
+    t = lo
+    while t <= hi + 1e-9:
         acc, tp, fp, tn, fn = evaluate(scored, t)
-        if t == chosen:
-            marker = "  <== chosen (plateau midpoint)"
-        elif t in plateau:
-            marker = "  <- plateau"
-        else:
-            marker = ""
-        print("  threshold %.2f  accuracy %.4f%s" % (t, acc, marker))
-    print("\n  Plateau: %.2f-%.2f (%d thresholds, identical predictions); midpoint %.2f"
-          % (plateau[0], plateau[-1], len(plateau), chosen))
+        marker = "  <== best" if abs(t - coarse_best) < 1e-9 else ""
+        print("  threshold %.3f  accuracy %.4f%s" % (t, acc, marker))
+        t += 0.01
 
     print("\nPut threshold=%.2f, metric='%s', remove_stopwords=%s, normalise=%s "
           "into the WordRecallThresholdFactChecker defaults."

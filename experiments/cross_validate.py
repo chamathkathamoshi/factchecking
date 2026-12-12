@@ -22,25 +22,8 @@ def accuracy(scored, threshold):
 
 def best_threshold(scored):
     peak = max(accuracy(scored, t) for t in THRESHOLDS)
-    tied = [i for i, t in enumerate(THRESHOLDS) if abs(accuracy(scored, t) - peak) < 1e-9]
-    # The tie can be split (e.g. 0.34 and 0.58-0.60): averaging its two ends
-    # would land between them, off the peak. Use the longest unbroken run.
-    runs = [[tied[0]]]
-    for i in tied[1:]:
-        if i == runs[-1][-1] + 1:
-            runs[-1].append(i)
-        else:
-            runs.append([i])
-    plateau = [THRESHOLDS[i] for i in max(runs, key=len)]
-    mid = (plateau[0] + plateau[-1]) / 2
-    # The exact midpoint is rarely on the 0.01 grid (0.635, 0.645), and "%.2f"
-    # rounds it unpredictably. Snap it to the nearest grid threshold that makes
-    # exactly the same predictions as the midpoint, lower one on a tie.
-    preds = lambda t: [s >= t for s, _ in scored]
-    # If scores sit on both sides of the midpoint within one grid step, no grid
-    # threshold matches it; then just take the nearest one on the run.
-    same = [t for t in plateau if preds(t) == preds(mid)] or plateau
-    return min(same, key=lambda t: (round(abs(t - mid), 9), t)), peak
+    plateau = [t for t in THRESHOLDS if abs(accuracy(scored, t) - peak) < 1e-9]
+    return (plateau[0] + plateau[-1]) / 2, peak
 
 
 def cross_validate(scored, name):
